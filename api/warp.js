@@ -159,6 +159,8 @@ const ENDPOINT_MAP = {
   'pl':       { deviceType: 'computer', endpoint: '51.38.153.32:5242', name: 'Warsaw, PL' },
   'de':       { deviceType: 'computer', endpoint: '51.38.107.252:5242', name: 'Frankfurt, DE' },
   'ro':       { deviceType: 'computer', endpoint: '107.149.201.95:5242', name: 'Bucharest, RO' },
+  'se':       { deviceType: 'computer', endpoint: '46.59.10.17:56931', name: 'Sweden, SE' },
+  'jp':       { deviceType: 'computer', endpoint: '43.230.163.210:12602', name: 'Japan, JP' },
 };
 
 export default async function handler(req, res) {
