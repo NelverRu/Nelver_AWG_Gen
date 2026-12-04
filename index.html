@@ -417,7 +417,7 @@ Jmin = 40
 Jmax = 70
 H1 = 1
 H2 = 2
-H3 = 3
+H3 = {{H3}}
 H4 = 4
 I1 = {{I1}}
 I2 = {{I2}}
@@ -442,7 +442,7 @@ Endpoint = {{Endpoint}}</textarea>
         </div>
     
         <script>
-            // ========== ДИНАМИЧЕСКАЯ ГЕНЕРАЦИЯ ПАКЕТОВ I1-I5 ==========
+            // ========== ДИНАМИЧЕСКАЯ ГЕНЕРАЦИЯ ПАКЕТОВ I1-I5 + H3 ==========
             class DynamicPacketGenerator {
                 constructor() {
                     this.domains = [
@@ -515,6 +515,11 @@ Endpoint = {{Endpoint}}</textarea>
                 
                 randPort() {
                     return this.randInt(1024, 65535);
+                }
+                
+                // H3: случайное значение в диапазоне как у RedWARP
+                randH3() {
+                    return this.randInt(2073986817, 2147128180);
                 }
                 
                 // I1: SIP REGISTER
@@ -671,7 +676,8 @@ Endpoint = {{Endpoint}}</textarea>
                         i2: this.makeTlsClientHello(),
                         i3: this.makeTlsServerHello(),
                         i4: this.makeTlsAppData(),
-                        i5: this.makeHttpGet()
+                        i5: this.makeHttpGet(),
+                        h3: this.randH3()
                     };
                 }
             }
@@ -741,13 +747,14 @@ Endpoint = {{Endpoint}}</textarea>
                 template = template.replace('{{PublicKey}}', publicKey);
                 template = template.replace('{{Endpoint}}', endpoint);
 
-                // Динамические I1–I5 для ВСЕХ конфигураций
+                // Динамические I1–I5 + H3 для ВСЕХ конфигураций
                 const packets = getDynamicPackets();
                 template = template.replace('{{I1}}', packets.i1);
                 template = template.replace('{{I2}}', packets.i2);
                 template = template.replace('{{I3}}', packets.i3);
                 template = template.replace('{{I4}}', packets.i4);
                 template = template.replace('{{I5}}', packets.i5);
+                template = template.replace('{{H3}}', String(packets.h3));
 
                 return template;
             }
