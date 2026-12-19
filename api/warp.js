@@ -36,7 +36,7 @@ class CloudflareWarpClient {
       try {
         const prefix = BACKUP_API_PREFIXES[i];
         const url = `${CloudflareWarpClient.BASE_URL}/${prefix}/reg`;
-
+        
         const response = await fetch(url, {
           method: 'POST',
           headers: CloudflareWarpClient.DEFAULT_HEADERS,
@@ -106,49 +106,16 @@ class CryptoUtils {
 }
 
 class WarpConfigBuilder {
-  static DEVICE_PROFILES = {
-    computer: { jc: 4, jmin: 40, jmax: 70 },
-  };
-
   static build(params) {
-    const interfaceSection = this.buildInterfaceSection(params);
-    const peerSection = this.buildPeerSection(params);
-    return `${interfaceSection}\n\n${peerSection}`;
-  }
+    const { privateKey, publicKey, clientIPv4, clientIPv6, endpoint } = params;
 
-  static buildInterfaceSection(params) {
-    const { privateKey, clientIPv4, clientIPv6, deviceType } = params;
-    const profile = this.DEVICE_PROFILES[deviceType];
-
-    let lines = [
+    return [
       '[Interface]',
       `PrivateKey = ${privateKey}`,
       `Address = ${clientIPv4}, ${clientIPv6}`,
-      'DNS = 1.1.1.1, 2606:4700:4700::1111, 1.0.0.1, 2606:4700:4700::1001',
-      'MTU = 1280',
-      `Jc = ${profile.jc}`,
-      `Jmin = ${profile.jmin}`,
-      `Jmax = ${profile.jmax}`,
-      'S1 = 0',
-      'S2 = 0',
-      'H1 = 1',
-      'H2 = 2',
-      'H3 = 3',
-      'H4 = 4',
-    ];
-
-    return lines.join('\n');
-  }
-
-  static buildPeerSection(params) {
-    const { publicKey, endpoint } = params;
-
-    return [
       '[Peer]',
       `PublicKey = ${publicKey}`,
-      'AllowedIPs = 0.0.0.0/0, ::/0',
       `Endpoint = ${endpoint}`,
-      'PersistentKeepalive = 25',
     ].join('\n');
   }
 }
@@ -200,7 +167,6 @@ export default async function handler(req, res) {
       publicKey: peer.public_key,
       clientIPv4: interfaceConfig.addresses.v4,
       clientIPv6: interfaceConfig.addresses.v6,
-      deviceType: config.deviceType,
       endpoint: config.endpoint,
     });
 
