@@ -111,7 +111,14 @@
                 const hmacKey = await crypto.subtle.importKey('raw',
                     new Uint8Array([0x38,0x76,0x2c,0xf7,0xf5,0x59,0x34,0xb3,0x4d,0x17,0x9a,0xe6,0xa4,0xc8,0x0c,0xad,0xcc,0xbb,0x7f,0x0a]),
                     { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-                const hmac = (key, data) => crypto.subtle.sign('HMAC', key, data);
+
+                const hmac = async (key, data) => {
+                    const cryptoKey = key instanceof CryptoKey
+                        ? key
+                        : await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+                    return crypto.subtle.sign('HMAC', cryptoKey, data);
+                };
+
                 const derive = async (key, len, label) => {
                     const info = concat(str8('tls13 ' + label), new Uint8Array([0x01]));
                     const buf = new Uint8Array(info.length + 2);
