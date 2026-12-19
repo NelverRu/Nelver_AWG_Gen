@@ -331,28 +331,35 @@
             background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 6"><rect width="9" height="6" fill="white"/><circle cx="4.5" cy="3" r="1.8" fill="%23bc002d"/></svg>');
         }
 
-        .flag-cf {
-            background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path fill="%23F48120" d="M22.5 21.5h6.2c.4 0 .7-.3.7-.7 0-1.5-1.2-2.7-2.7-2.7h-.4c-.2-2.6-2.4-4.6-5-4.6-2.2 0-4.1 1.4-4.8 3.4-.3-.1-.6-.2-.9-.2-1.5 0-2.7 1.2-2.7 2.7 0 .2 0 .3.1.5-.6.3-1 1-1 1.7 0 .1 0 .2 0 .3h11.5z"/><path fill="%23FAAD3F" d="M28.7 21.5h.4c.5 0 .9-.4.9-.9 0-1.1-.9-2-2-2h-.3c-.2-2-1.9-3.5-3.9-3.5-1.7 0-3.2 1.1-3.7 2.6h.3c2.5 0 4.5 2 4.5 4.5v.3c.1-.1.2-.1.3-.1.6 0 1.1.4 1.3 1h1.2z"/></svg>');
-            background-color: transparent;
-            box-shadow: none;
-            border-radius: 0;
-        }
+.flag-cf {
+    width: 24px;
+    height: 16px;
+    background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 44" preserveAspectRatio="xMidYMid meet"><defs><linearGradient id="cfO" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="%23F6821F"/><stop offset="1" stop-color="%23FBAD41"/></linearGradient></defs><path fill="url(%23cfO)" d="M44 30.5h11.5c1 0 1.8-.8 1.8-1.8 0-2.7-2.2-4.9-4.9-4.9h-.7c-.4-4.7-4.3-8.4-9.1-8.4-4 0-7.4 2.5-8.7 6.1-.5-.1-1.1-.2-1.7-.2-2.7 0-4.9 2.2-4.9 4.9 0 .3.1.7.2 1-1.1.6-1.8 1.7-1.8 3 0 .2 0 .4.1.5H44z"/><path fill="%23FAAD3F" d="M56 30.5h.7c.9 0 1.6-.7 1.6-1.6 0-2-1.6-3.6-3.6-3.6h-.5c-.4-3.6-3.4-6.4-7.1-6.4-3.1 0-5.8 2-6.7 4.8h.5c4.5 0 8.2 3.7 8.2 8.2v.5c.2-.1.4-.1.6-.1 1.1 0 2 .7 2.4 1.8H56z"/></svg>');
+    background-color: transparent;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+    box-shadow: none;
+    border-radius: 0;
+    vertical-align: middle;
+    margin-right: 8px;
+}
 
-        @media (max-width: 768px) {
-            .flag {
-                width: 20px;
-                height: 14px;
-                margin-right: 6px;
-            }
-        }
+@media (max-width: 768px) {
+    .flag-cf {
+        width: 20px;
+        height: 14px;
+        margin-right: 6px;
+    }
+}
 
-        @media (max-width: 480px) {
-            .flag {
-                width: 18px;
-                height: 12px;
-                margin-right: 5px;
-            }
-        }
+@media (max-width: 480px) {
+    .flag-cf {
+        width: 18px;
+        height: 12px;
+        margin-right: 5px;
+    }
+}
     </style>
 </head>
 <body>
