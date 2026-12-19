@@ -88,272 +88,117 @@
         </div>
     
         <script>
-            // ========== ТОЧНЫЙ ПОРТ quic.ts (nellimonix) ==========
-            // Все функции 1:1 как в lib/quic.ts, только на чистом JS без типов.
-
-            function quicStr8(data) {
-                if (!data) return new ArrayBuffer(1);
-                const input = typeof data === 'string' ? new TextEncoder().encode(data) : quicU8a(data);
-                const result = new Uint8Array(input.byteLength + 1);
-                new DataView(result.buffer).setUint8(0, input.byteLength);
-                result.set(input, 1);
-                return result.buffer;
-            }
-
-            function quicStr16(data) {
-                if (!data) return new ArrayBuffer(2);
-                const input = typeof data === 'string' ? new TextEncoder().encode(data) : quicU8a(data);
-                const result = new Uint8Array(input.byteLength + 2);
-                new DataView(result.buffer).setUint16(0, input.byteLength, false);
-                result.set(input, 2);
-                return result.buffer;
-            }
-
-            function quicVarint(x) {
-                let result;
-                if (x < 0x40) {
-                    return new Uint8Array([x]).buffer;
-                } else if (x < 0x4000) {
-                    result = new Uint8Array(2);
-                    new DataView(result.buffer).setUint16(0, x, false);
-                    result[0] |= 0x40;
-                } else if (x < 0x40000000) {
-                    result = new Uint8Array(4);
-                    new DataView(result.buffer).setUint32(0, x, false);
-                    result[0] |= 0x80;
-                } else {
-                    result = new Uint8Array(8);
-                    new DataView(result.buffer).setBigUint64(0, BigInt(x), false);
-                    result[0] |= 0xc0;
-                }
-                return result.buffer;
-            }
-
-            function quicVarintLength(x) {
-                if (x < 0x40) return 1;
-                if (x < 0x4000) return 2;
-                if (x < 0x40000000) return 4;
-                return 8;
-            }
-
-            function quicU8a(buffer) {
-                if (buffer instanceof Uint8Array) return buffer;
-                return new Uint8Array(buffer);
-            }
-
-            function quicToHex(buffer) {
-                const arr = quicU8a(buffer);
-                return [...arr].map((x) => x.toString(16).padStart(2, '0')).join('');
-            }
-
-            function quicConcatBuffers(buffers, allocateBefore = 0, allocateAfter = 0) {
-                const buffersU8a = buffers.map((b) => quicU8a(b));
-                const totalLength = buffersU8a.reduce((a, b) => a + b.byteLength, allocateBefore + allocateAfter);
-                const result = new Uint8Array(totalLength);
-                let offset = allocateBefore;
-                for (const b of buffersU8a) {
-                    result.set(b, offset);
-                    offset += b.byteLength;
-                }
-                return result.buffer;
-            }
-
-            function quicXorBuffer(dst, src, dstOffset, srcOffset, length) {
-                const dstU = quicU8a(dst);
-                const srcU = quicU8a(src);
-                for (let i = 0; i < length; i++) {
-                    dstU[dstOffset + i] ^= srcU[srcOffset + i];
-                }
-            }
+            // ========== QUIC Initial (порт quic.ts, level 4) ==========
+            function quicStr8(data) { if (!data) return new ArrayBuffer(1); const input = typeof data === 'string' ? new TextEncoder().encode(data) : quicU8a(data); const r = new Uint8Array(input.byteLength + 1); new DataView(r.buffer).setUint8(0, input.byteLength); r.set(input, 1); return r.buffer; }
+            function quicStr16(data) { if (!data) return new ArrayBuffer(2); const input = typeof data === 'string' ? new TextEncoder().encode(data) : quicU8a(data); const r = new Uint8Array(input.byteLength + 2); new DataView(r.buffer).setUint16(0, input.byteLength, false); r.set(input, 2); return r.buffer; }
+            function quicVarint(x) { let r; if (x < 0x40) return new Uint8Array([x]).buffer; if (x < 0x4000) { r = new Uint8Array(2); new DataView(r.buffer).setUint16(0, x, false); r[0] |= 0x40; } else if (x < 0x40000000) { r = new Uint8Array(4); new DataView(r.buffer).setUint32(0, x, false); r[0] |= 0x80; } else { r = new Uint8Array(8); new DataView(r.buffer).setBigUint64(0, BigInt(x), false); r[0] |= 0xc0; } return r.buffer; }
+            function quicVarintLength(x) { if (x < 0x40) return 1; if (x < 0x4000) return 2; if (x < 0x40000000) return 4; return 8; }
+            function quicU8a(b) { return b instanceof Uint8Array ? b : new Uint8Array(b); }
+            function quicToHex(b) { return [...quicU8a(b)].map((x) => x.toString(16).padStart(2, '0')).join(''); }
+            function quicConcatBuffers(buffers, before = 0, after = 0) { const u = buffers.map(quicU8a); const total = u.reduce((a, b) => a + b.byteLength, before + after); const r = new Uint8Array(total); let off = before; for (const b of u) { r.set(b, off); off += b.byteLength; } return r.buffer; }
+            function quicXorBuffer(dst, src, dstOff, srcOff, len) { const d = quicU8a(dst), s = quicU8a(src); for (let i = 0; i < len; i++) d[dstOff + i] ^= s[srcOff + i]; }
 
             let quicHmacKey = null;
+            async function quicHmac(key, buffer) { const ck = key instanceof CryptoKey ? key : await globalThis.crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); return globalThis.crypto.subtle.sign('HMAC', ck, buffer); }
+            async function quicInitHmacKey() { const salt = new Uint8Array([0x38, 0x76, 0x2c, 0xf7, 0xf5, 0x59, 0x34, 0xb3, 0x4d, 0x17, 0x9a, 0xe6, 0xa4, 0xc8, 0x0c, 0xad, 0xcc, 0xbb, 0x7f, 0x0a]); quicHmacKey = await globalThis.crypto.subtle.importKey('raw', salt, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); }
+            async function quicDeriveSecret(key, length, label, context = '') { const data = quicConcatBuffers([quicStr8('tls13 ' + label), quicStr8(context), new Uint8Array([0x01])], 2); new DataView(data).setUint16(0, length, false); return (await quicHmac(key, data)).slice(0, length); }
+            async function quicEncryptPayload(key, payload, iv, aad) { const ck = key instanceof CryptoKey ? key : await globalThis.crypto.subtle.importKey('raw', key, { name: 'AES-GCM', length: 128 }, false, ['encrypt']); return globalThis.crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: aad, tagLength: 128 }, ck, payload); }
+            async function quicDeriveHpMask(key, sample) { const ck = key instanceof CryptoKey ? key : await globalThis.crypto.subtle.importKey('raw', key, { name: 'AES-CBC', length: 128 }, false, ['encrypt']); return globalThis.crypto.subtle.encrypt({ name: 'AES-CBC', iv: new ArrayBuffer(16) }, ck, sample); }
 
-            async function quicHmac(key, buffer) {
-                const cryptoKey = key instanceof CryptoKey
-                    ? key
-                    : await globalThis.crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-                return globalThis.crypto.subtle.sign('HMAC', cryptoKey, buffer);
-            }
-
-            async function quicInitHmacKey() {
-                const quicSalt = new Uint8Array([
-                    0x38, 0x76, 0x2c, 0xf7, 0xf5, 0x59, 0x34, 0xb3, 0x4d, 0x17,
-                    0x9a, 0xe6, 0xa4, 0xc8, 0x0c, 0xad, 0xcc, 0xbb, 0x7f, 0x0a,
-                ]);
-                quicHmacKey = await globalThis.crypto.subtle.importKey('raw', quicSalt, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-            }
-
-            async function quicDeriveSecret(key, length, label, context = '') {
-                const dataBuffer = quicConcatBuffers([quicStr8('tls13 ' + label), quicStr8(context), new Uint8Array([0x01])], 2);
-                const view = new DataView(dataBuffer);
-                view.setUint16(0, length, false);
-                const hmac = await quicHmac(key, dataBuffer);
-                return hmac.slice(0, length);
-            }
-
-            async function quicEncryptPayload(key, payload, iv, aad) {
-                const cryptoKey = key instanceof CryptoKey
-                    ? key
-                    : await globalThis.crypto.subtle.importKey('raw', key, { name: 'AES-GCM', length: 128 }, false, ['encrypt']);
-                return globalThis.crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: aad, tagLength: 128 }, cryptoKey, payload);
-            }
-
-            async function quicDeriveHpMask(key, sample) {
-                const cryptoKey = key instanceof CryptoKey
-                    ? key
-                    : await globalThis.crypto.subtle.importKey('raw', key, { name: 'AES-CBC', length: 128 }, false, ['encrypt']);
-                return globalThis.crypto.subtle.encrypt({ name: 'AES-CBC', iv: new ArrayBuffer(16) }, cryptoKey, sample);
-            }
-
-            function quicMeasureLengths(dcidLength, scidLength, tokenLength, pknLength, payloadLength, padto = 0) {
-                const baseHeaderLength = 8 + dcidLength + scidLength + tokenLength + pknLength;
-                const tagLength = 16;
-                let paddingLength = 0;
-
-                const getLengthByteSize = () => quicVarintLength(pknLength + payloadLength + paddingLength + tagLength);
-                const getOverallLength = () => baseHeaderLength + getLengthByteSize() + payloadLength + paddingLength + tagLength;
-
-                let overallLength = getOverallLength();
-                if (overallLength < padto) {
-                    paddingLength = padto - overallLength;
-                    while (paddingLength && getOverallLength() > padto) {
-                        paddingLength--;
-                    }
-                    if (getOverallLength() < padto) {
-                        paddingLength++;
-                    }
-                    overallLength = getOverallLength();
-                }
-                if (pknLength + payloadLength + paddingLength + tagLength < 20) {
-                    paddingLength = 20 - pknLength - payloadLength - tagLength;
-                    overallLength = getOverallLength();
-                }
-                const headerLength = baseHeaderLength + getLengthByteSize();
-
-                return { total: overallLength, header: headerLength, padding: paddingLength };
+            function quicMeasureLengths(dcidLen, scidLen, tokenLen, pknLen, payloadLen, padto = 0) {
+                const base = 8 + dcidLen + scidLen + tokenLen + pknLen;
+                const tag = 16;
+                let pad = 0;
+                const lenByte = () => quicVarintLength(pknLen + payloadLen + pad + tag);
+                const total = () => base + lenByte() + payloadLen + pad + tag;
+                let overall = total();
+                if (overall < padto) { pad = padto - overall; while (pad && total() > padto) pad--; if (total() < padto) pad++; overall = total(); }
+                if (pknLen + payloadLen + pad + tag < 20) { pad = 20 - pknLen - payloadLen - tag; overall = total(); }
+                return { total: overall, header: base + lenByte(), padding: pad };
             }
 
             async function quicInitial(dcid, scid, token, pkn, payload, padto) {
                 const lengths = quicMeasureLengths(dcid.byteLength, scid.byteLength, token.byteLength, pkn.byteLength, payload.byteLength, padto);
-                const header = quicConcatBuffers([
-                    new Uint8Array([0xc0 | (pkn.byteLength - 1), 0, 0, 0, 1]),
-                    quicStr8(dcid),
-                    quicStr8(scid),
-                    quicStr8(token),
-                    quicVarint(pkn.byteLength + payload.byteLength + lengths.padding + 16),
-                    pkn,
-                ]);
-
+                const header = quicConcatBuffers([new Uint8Array([0xc0 | (pkn.byteLength - 1), 0, 0, 0, 1]), quicStr8(dcid), quicStr8(scid), quicStr8(token), quicVarint(pkn.byteLength + payload.byteLength + lengths.padding + 16), pkn]);
                 if (!quicHmacKey) await quicInitHmacKey();
                 const initSecret = await quicHmac(quicHmacKey, dcid);
                 const clientSecret = await quicDeriveSecret(initSecret, 32, 'client in');
-                const quicKey = await quicDeriveSecret(clientSecret, 16, 'quic key');
-                const quicIv = await quicDeriveSecret(clientSecret, 12, 'quic iv');
-                const quicHp = await quicDeriveSecret(clientSecret, 16, 'quic hp');
-
-                quicXorBuffer(quicIv, pkn, 12 - pkn.byteLength, 0, pkn.byteLength);
-
-                const paddedPayload = quicConcatBuffers([payload], 0, lengths.padding);
-                const encryptedPayload = await quicEncryptPayload(quicKey, paddedPayload, quicIv, header);
-
-                const sample = encryptedPayload.slice(4 - pkn.byteLength, 20 - pkn.byteLength);
-                const mask = new Uint8Array(await quicDeriveHpMask(quicHp, sample));
+                const key = await quicDeriveSecret(clientSecret, 16, 'quic key');
+                const iv = await quicDeriveSecret(clientSecret, 12, 'quic iv');
+                const hp = await quicDeriveSecret(clientSecret, 16, 'quic hp');
+                quicXorBuffer(iv, pkn, 12 - pkn.byteLength, 0, pkn.byteLength);
+                const padded = quicConcatBuffers([payload], 0, lengths.padding);
+                const encrypted = await quicEncryptPayload(key, padded, iv, header);
+                const mask = new Uint8Array(await quicDeriveHpMask(hp, encrypted.slice(4 - pkn.byteLength, 20 - pkn.byteLength)));
                 mask[0] &= 0x0f;
-
                 quicXorBuffer(header, mask, 0, 0, 1);
                 quicXorBuffer(header, mask, header.byteLength - pkn.byteLength, 1, pkn.byteLength);
-
-                return quicConcatBuffers([header, encryptedPayload]);
+                return quicConcatBuffers([header, encrypted]);
             }
 
-            function quicCryptoFrame(data, offset = 0) {
-                return quicConcatBuffers([new Uint8Array([0x06]), quicVarint(offset), quicVarint(data.byteLength), data]);
+            function quicCryptoFrame(data, offset = 0) { return quicConcatBuffers([new Uint8Array([0x06]), quicVarint(offset), quicVarint(data.byteLength), data]); }
+            function quicTlsExt(code, content) { const r = quicConcatBuffers([content], 4); new DataView(r).setUint16(0, code, false); new DataView(r).setUint16(2, content.byteLength, false); return r; }
+            function quicTlsExtSni(sni) { const b = quicStr16(sni); const e = quicConcatBuffers([b], 3); new DataView(e).setUint16(0, b.byteLength + 1, false); new DataView(e).setUint8(2, 0); return quicTlsExt(0, e); }
+            function quicTlsClientHelloSniOnly(sni) { const rand = new Uint8Array(32); globalThis.crypto.getRandomValues(rand); const p = quicConcatBuffers([new Uint8Array([0x03, 0x03]), rand, new Uint8Array([0, 0, 0, 0]), quicStr16(quicTlsExtSni(sni))], 4); new DataView(p).setUint32(0, p.byteLength - 4, false); new DataView(p).setUint8(0, 0x01); return p; }
+            function quicTlsClientHelloToFrames(ch, level) {
+                if (!level) { const p = quicCryptoFrame(ch); return [p, [p.byteLength - ch.byteLength + 6, 32, ch.byteLength - 38, 16]]; }
+                const presets = { 4: [0, 1, 38, Infinity, 0, true] };
+                let [p1s, p1e, p2s, p2e, dropTail, skipZeroes] = presets[level];
+                if (skipZeroes) { const h = new Uint8Array(ch); while (h[p2s] === 0) p2s++; }
+                const p = quicConcatBuffers([quicCryptoFrame(ch.slice(p1s, p1e), p1s), quicCryptoFrame(ch.slice(p2s, p2e), p2s)]);
+                return [p, [p.byteLength - dropTail, 16 + dropTail]];
             }
+            function quicFixCutSettings(cs, packetLen, pknLen, payloadLen) { if (cs[0] < 20 - pknLen) { const add = 20 - pknLen - cs[0]; cs[0] += add; cs[1] -= add; } cs[0] += packetLen - payloadLen - 16; }
 
-            function quicTlsExt(code, content) {
-                const length = content.byteLength;
-                const result = quicConcatBuffers([content], 4);
-                const view = new DataView(result);
-                view.setUint16(0, code, false);
-                view.setUint16(2, length, false);
-                return result;
-            }
-
-            function quicTlsExtSni(sni) {
-                const sniBuffer = quicStr16(sni);
-                const extBuffer = quicConcatBuffers([sniBuffer], 3);
-                const view = new DataView(extBuffer);
-                view.setUint16(0, sniBuffer.byteLength + 1, false);
-                view.setUint8(2, 0);
-                return quicTlsExt(0, extBuffer);
-            }
-
-            function quicTlsClientHelloSniOnly(sni, predefinedRandom = null) {
-                const randomBytes = new Uint8Array(predefinedRandom ?? new ArrayBuffer(32));
-                if (!predefinedRandom) globalThis.crypto.getRandomValues(randomBytes);
-                const payload = quicConcatBuffers(
-                    [new Uint8Array([0x03, 0x03]), randomBytes, new Uint8Array([0, 0, 0, 0]), quicStr16(quicTlsExtSni(sni))],
-                    4,
-                );
-                const view = new DataView(payload);
-                view.setUint32(0, payload.byteLength - 4, false);
-                view.setUint8(0, 0x01);
-                return payload;
-            }
-
-            function quicTlsClientHelloToFrames(clientHello, level = 0) {
-                let payload;
-                let cutSettings;
-                if (!level) {
-                    payload = quicCryptoFrame(clientHello);
-                    const dataOffset = payload.byteLength - clientHello.byteLength;
-                    cutSettings = [dataOffset + 6, 32, clientHello.byteLength - 38, 16];
-                } else {
-                    const cutPresets = {
-                        1: [38, Infinity, 0, 38, 32, false],
-                        2: [38, Infinity, 0, 38, 37, false],
-                        3: [0, 1, 38, Infinity, 0, false],
-                        4: [0, 1, 38, Infinity, 0, true],
-                    };
-                    let [p1s, p1e, p2s, p2e, dropTail, skipZeroes] = cutPresets[level];
-                    if (skipZeroes) {
-                        const h8u = new Uint8Array(clientHello);
-                        while (h8u[p2s] === 0) p2s++;
-                    }
-                    payload = quicConcatBuffers([
-                        quicCryptoFrame(clientHello.slice(p1s, p1e), p1s),
-                        quicCryptoFrame(clientHello.slice(p2s, p2e), p2s),
-                    ]);
-                    cutSettings = [payload.byteLength - dropTail, 16 + dropTail];
-                }
-                return [payload, cutSettings];
-            }
-
-            function quicFixCutSettings(cutSettings, packetLength, pknLength, payloadLength) {
-                if (cutSettings[0] < 20 - pknLength) {
-                    const toAdd = 20 - pknLength - cutSettings[0];
-                    cutSettings[0] += toAdd;
-                    cutSettings[1] -= toAdd;
-                }
-                cutSettings[0] += packetLength - payloadLength - 16;
-            }
-
-            // Генерирует I1 = <b 0x...> для домена (level 4, как в quic.ts)
             async function generateI1Line(domain) {
                 const sni = domain.trim();
-                const level = 4;
-                const dcid = new Uint8Array(1);
-                globalThis.crypto.getRandomValues(dcid);
-                const scid = new Uint8Array(0);
-                const token = new Uint8Array(0);
-                const pkn = new Uint8Array([0]);
-
-                const clientHello = quicTlsClientHelloSniOnly(sni);
-                const [payload, cutSettings] = quicTlsClientHelloToFrames(clientHello, level);
+                const dcid = new Uint8Array(1); globalThis.crypto.getRandomValues(dcid);
+                const scid = new Uint8Array(0), token = new Uint8Array(0), pkn = new Uint8Array([0]);
+                const ch = quicTlsClientHelloSniOnly(sni);
+                const [payload] = quicTlsClientHelloToFrames(ch, 4);
                 const packet = await quicInitial(dcid, scid, token, pkn, payload, 0);
-                quicFixCutSettings(cutSettings, packet.byteLength, pkn.byteLength, payload.byteLength);
-
                 return `<b 0x${quicToHex(packet)}>`;
+            }
+
+            // ========== I2: TLS ClientHello (фрагментированный, SNI) ==========
+            function makeTlsClientHello(domain) {
+                const enc = new TextEncoder();
+                const d = enc.encode(domain);
+                const rand = new Uint8Array(32); crypto.getRandomValues(rand);
+                const sniList = [...new Uint8Array([(d.length + 3) >> 8, (d.length + 3) & 0xff, 0, d.length >> 8, d.length & 0xff]), ...d];
+                const sniExt = [0, 0, (sniList.length + 2) >> 8, (sniList.length + 2) & 0xff, ...sniList];
+                const sgExt = [0, 0x0a, 0, 0x0a, 0, 0x08, 0x7b, 0x88, 0x65, 0x2c, 0xe4, 0x6b, 0x47, 0xab];
+                const epExt = [0, 0x0b, 0, 0x04, 3, 0, 1, 2];
+                const ext = [...sniExt, ...sgExt, ...epExt];
+                const body = [...rand, 0, 0, 4, 0xc0, 0x2b, 0xc0, 0x2c, 1, 0, ext.length >> 8, ext.length & 0xff, ...ext];
+                const hs = [1, 0, 0, body.length, 3, 3, ...body];
+                const rec = [0x16, 3, 3, hs.length >> 8, hs.length & 0xff, ...hs];
+                return `<b 0x${rec.map(b => b.toString(16).padStart(2, '0')).join('')}>`;
+            }
+
+            // ========== I3: TLS ServerHello ==========
+            function makeTlsServerHello() {
+                const rand = new Uint8Array(32); crypto.getRandomValues(rand);
+                const ciphers = [0xc02f, 0xc030, 0xcca8, 0x009c, 0x009d];
+                const c = ciphers[Math.floor(Math.random() * ciphers.length)];
+                const hs = [2, 0, 0, 38, 3, 3, ...rand.slice(0, 28), 0, c >> 8, c & 0xff, 0];
+                const rec = [0x16, 3, 3, hs.length >> 8, hs.length & 0xff, ...hs];
+                return `<b 0x${rec.map(b => b.toString(16).padStart(2, '0')).join('')}>`;
+            }
+
+            // ========== I4: TLS AppData ==========
+            function makeTlsAppData() {
+                const rand = new Uint8Array(120); crypto.getRandomValues(rand);
+                const rec = [0x17, 3, 3, rand.length >> 8, rand.length & 0xff, ...rand];
+                return `<b 0x${rec.map(b => b.toString(16).padStart(2, '0')).join('')}>`;
+            }
+
+            // ========== I5: HTTP GET ==========
+            function makeHttpGet(domain) {
+                const ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+                const body = `GET / HTTP/1.1\r\nHost: ${domain}\r\nUser-Agent: ${ua}\r\nAccept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8\r\nAccept-Language: en-US,en;q=0.5\r\nAccept-Encoding: gzip, deflate, br\r\nConnection: keep-alive\r\n\r\n`;
+                const bytes = new TextEncoder().encode(body);
+                return `<b 0x${[...bytes].map(b => b.toString(16).padStart(2, '0')).join('')}>`;
             }
 
             // ========== Генератор пакетов ==========
@@ -366,6 +211,10 @@
                 async generateAll() {
                     return {
                         i1: await generateI1Line(I1_DOMAIN),
+                        i2: makeTlsClientHello(I1_DOMAIN),
+                        i3: makeTlsServerHello(),
+                        i4: makeTlsAppData(),
+                        i5: makeHttpGet(I1_DOMAIN),
                         h3: this.randH3()
                     };
                 }
@@ -395,7 +244,11 @@ H1 = 1
 H2 = 2
 H3 = 3
 H4 = 4
-I1 = {{I1}}`;
+I1 = {{I1}}
+I2 = {{I2}}
+I3 = {{I3}}
+I4 = {{I4}}
+I5 = {{I5}}`;
 
             const PARAMS_COUNTRY = `S1 = 0
 S2 = 0
@@ -405,7 +258,11 @@ Jmax = 70
 H1 = 1
 H2 = 2
 H3 = {{H3}}
-I1 = {{I1}}`;
+I1 = {{I1}}
+I2 = {{I2}}
+I3 = {{I3}}
+I4 = {{I4}}
+I5 = {{I5}}`;
 
             function buildTemplate(type, endpoint) {
                 const params = (type === 'standard') ? PARAMS_CF : PARAMS_COUNTRY;
@@ -433,9 +290,7 @@ I1 = {{I1}}`;
             function getMoscowTimeString() {
                 const now = new Date();
                 const moscowTime = new Date(now.getTime() + (3 * 60 * 60 * 1000));
-                const hours = String(moscowTime.getUTCHours()).padStart(2, '0');
-                const minutes = String(moscowTime.getUTCMinutes()).padStart(2, '0');
-                return `${hours}_${minutes}`;
+                return `${String(moscowTime.getUTCHours()).padStart(2, '0')}_${String(moscowTime.getUTCMinutes()).padStart(2, '0')}`;
             }
 
             function getFileName(serverName) {
@@ -464,6 +319,10 @@ I1 = {{I1}}`;
                     .replace('{{PublicKey}}', publicKey)
                     .replace('{{Endpoint}}', currentEndpoint)
                     .replace('{{I1}}', packets.i1)
+                    .replace('{{I2}}', packets.i2)
+                    .replace('{{I3}}', packets.i3)
+                    .replace('{{I4}}', packets.i4)
+                    .replace('{{I5}}', packets.i5)
                     .replace('{{H3}}', String(packets.h3));
             }
 
