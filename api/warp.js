@@ -36,7 +36,7 @@ class CloudflareWarpClient {
       try {
         const prefix = BACKUP_API_PREFIXES[i];
         const url = `${CloudflareWarpClient.BASE_URL}/${prefix}/reg`;
-        
+
         const response = await fetch(url, {
           method: 'POST',
           headers: CloudflareWarpClient.DEFAULT_HEADERS,
@@ -107,7 +107,7 @@ class CryptoUtils {
 
 class WarpConfigBuilder {
   static DEVICE_PROFILES = {
-    computer: { jc: 6, jmin: 40, jmax: 70 },
+    computer: { jc: 4, jmin: 40, jmax: 70 },
   };
 
   static build(params) {
@@ -218,4 +218,4 @@ export default async function handler(req, res) {
       message: error.message || 'Ошибка при генерации конфигурации',
     });
   }
-}  
+}
