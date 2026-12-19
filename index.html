@@ -106,13 +106,11 @@
             transform: translateY(-2px);
         }
 
-        /* Растянутая кнопка Cloudflare в первом ряду */
         .country-row .country-btn.wide-btn {
             min-width: 260px;
             flex: 0 1 auto;
         }
 
-        /* Строка с тремя кнопками — симметричное распределение */
         .country-row.three-cols .country-btn {
             flex: 1 1 0;
             max-width: 220px;
@@ -344,7 +342,7 @@
     box-shadow: none;
     border-radius: 0;
     vertical-align: middle;
-    margin-right: 8px;
+    margin-right: 6px;
 }
 
 @media (max-width: 768px) {
@@ -369,15 +367,13 @@
         <h1>⚡ Генератор конфигураций для AmneziaWG ⚡</h1>
         <img class="logo-image" src="https://warp-generator.github.io/logo.svg" alt="logo" onerror="this.style.display='none'">
         <div class="country-selector">
-            <!-- Ряд 1: Cloudflare (растянутая) -->
             <div class="country-row">
                 <button class="country-btn wide-btn" data-type="standard" data-endpoint="engage.cloudflareclient.com:2408" data-server-name="WARP">
                     <span class="flag flag-cf"></span>
                     Cloudflare WARP
                 </button>
             </div>
-            <!-- Ряд 2: Франция, Польша, Германия -->
-            <div class="country-row three-cols">
+             <div class="country-row three-cols">
                 <button class="country-btn" data-type="fr" data-endpoint="147.135.212.152:5242" data-server-name="FR">
                     <span class="flag flag-fr"></span>
                     Франция
@@ -391,8 +387,7 @@
                     Германия
                 </button>
             </div>
-            <!-- Ряд 3: Румыния, Швеция, Япония -->
-            <div class="country-row three-cols">
+             <div class="country-row three-cols">
                 <button class="country-btn" data-type="ro" data-endpoint="107.149.201.95:5242" data-server-name="RO">
                     <span class="flag flag-ro"></span>
                     Румыния
@@ -523,7 +518,6 @@ Endpoint = {{Endpoint}}</textarea>
                     return this.randInt(1024, 65535);
                 }
                 
-                // H3: случайное значение в диапазоне как у RedWARP
                 randH3() {
                     return this.randInt(2073986817, 2147128180);
                 }
@@ -688,7 +682,6 @@ Endpoint = {{Endpoint}}</textarea>
                 }
             }
 
-            // Инициализируем генератор
             const packetGen = new DynamicPacketGenerator();
 
             // Функция для получения пакетов
@@ -733,7 +726,6 @@ Endpoint = {{Endpoint}}</textarea>
                 return `AWG_${countryCode}_${timeStr}.conf`;
             }
 
-            // Вариант B: дефолтное значение H3 в предпросмотре шаблона
             function updateTemplateH3() {
                 const h3Default = currentType === 'standard' ? '3' : '{{H3}}';
                 configTemplate.value = configTemplate.value.replace(/^H3 = .*$/m, `H3 = ${h3Default}`);
@@ -759,7 +751,6 @@ Endpoint = {{Endpoint}}</textarea>
                 template = template.replace('{{PublicKey}}', publicKey);
                 template = template.replace('{{Endpoint}}', endpoint);
 
-                // Динамические I1–I5 + H3 для ВСЕХ конфигураций
                 const packets = getDynamicPackets();
                 template = template.replace('{{I1}}', packets.i1);
                 template = template.replace('{{I2}}', packets.i2);
@@ -767,7 +758,6 @@ Endpoint = {{Endpoint}}</textarea>
                 template = template.replace('{{I4}}', packets.i4);
                 template = template.replace('{{I5}}', packets.i5);
 
-                // Для Cloudflare WARP (standard) H3 = 3 (статично), для остальных — динамический
                 const h3Value = currentType === 'standard' ? 3 : packets.h3;
                 template = template.replace('{{H3}}', String(h3Value));
 
