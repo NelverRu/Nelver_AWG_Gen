@@ -1,25 +1,33 @@
 import nacl from "tweetnacl";
 import { Buffer } from "buffer";
 
-const BACKUP_API_PREFIXES = [
-  'v0i1909051800', 
-  'v0a1909051800',  
-  'v0b1909051800',  
-  'v0c1909051800',  
-  'v0i1604021500',  
-  'v0a1604021500',  
-];  
+// Актуальные префиксы API Cloudflare WARP (v2.3.0+)
+// Первый — основной, остальные — fallback при 429/500
+const API_PREFIXES = [
+  'v0a5641',
+  'v0i1909051800',
+  'v0a1909051800',
+  'v0b1909051800',
+  'v0c1909051800',
+  'v0i1604021500',
+  'v0a1604021500',
+];
+
+const BASE_URL = 'https://api.cloudflareclient.com';
+
+// Заголовки, имитирующие официальное Android-приложение
+const ANDROID_HEADERS = {
+  'User-Agent': 'WARP for Android',
+  'CF-Client-Version': 'a-6.35-4471',
+  'Content-Type': 'application/json; charset=UTF-8',
+  'Accept': 'application/json',
+  'Accept-Language': 'en-US',
+};
 
 class CloudflareWarpClient {
-  static BASE_URL = 'https://api.cloudflareclient.com';
-  static DEFAULT_HEADERS = {
-    'User-Agent': 'okhttp/3.12.1',
-    'Content-Type': 'application/json',
-  };
-
   constructor() {
-    this.currentPrefixIndex = 0;
-    this.baseUrl = `${CloudflareWarpClient.BASE_URL}/${BACKUP_API_PREFIXES[0]}`;
+    this.baseUrl = `${BASE_URL}/${API_PREFIXES[0]}`;
+    this.prefix = API_PREFIXES[0];
   }
 
   async registerClient(publicKey) {
@@ -32,48 +40,60 @@ class CloudflareWarpClient {
       locale: 'en_US',
     };
 
-    for (let i = 0; i < BACKUP_API_PREFIXES.length; i++) {
+    let lastError = null;
+
+    for (const prefix of API_PREFIXES) {
       try {
-        const prefix = BACKUP_API_PREFIXES[i];
-        const url = `${CloudflareWarpClient.BASE_URL}/${prefix}/reg`;
-        
+        const url = `${BASE_URL}/${prefix}/reg`;
+
         const response = await fetch(url, {
           method: 'POST',
-          headers: CloudflareWarpClient.DEFAULT_HEADERS,
-          body: JSON.stringify(requestBody)
+          headers: ANDROID_HEADERS,
+          body: JSON.stringify(requestBody),
         });
 
-        if (response.status === 429) {
+        // 429 / 500 — пробуем следующий префикс
+        if (response.status === 429 || response.status === 500 || response.status === 403) {
+          lastError = `HTTP ${response.status} on prefix ${prefix}`;
+          continue;
+        }
+
+        if (!response.ok) {
+          lastError = `HTTP ${response.status} on prefix ${prefix}`;
           continue;
         }
 
         const data = await response.json();
 
         if (data.success !== false && data.result?.id && data.result?.token) {
-          this.baseUrl = `${CloudflareWarpClient.BASE_URL}/${prefix}`;
+          this.prefix = prefix;
+          this.baseUrl = `${BASE_URL}/${prefix}`;
           return {
             id: data.result.id,
             token: data.result.token,
           };
         }
+
+        lastError = `Invalid response on prefix ${prefix}`;
       } catch (error) {
+        lastError = error?.message || `Network error on prefix ${prefix}`;
         continue;
       }
     }
 
-    throw new Error('All API prefixes failed');
+    throw new Error(`All API prefixes failed: ${lastError || 'unknown error'}`);
   }
 
   async enableWarp(clientId, token) {
     const headers = {
-      ...CloudflareWarpClient.DEFAULT_HEADERS,
+      ...ANDROID_HEADERS,
       'Authorization': `Bearer ${token}`,
     };
 
     const response = await fetch(`${this.baseUrl}/reg/${clientId}`, {
       method: 'PATCH',
-      headers: headers,
-      body: JSON.stringify({ warp_enabled: true })
+      headers,
+      body: JSON.stringify({ warp_enabled: true }),
     });
 
     if (!response.ok) {
@@ -106,6 +126,8 @@ class CryptoUtils {
 }
 
 class WarpConfigBuilder {
+  // Минимальный конфиг: только ключи, адрес и endpoint.
+  // Все параметры обфускации (Jc/Jmin/Jmax/S1/S2/H1-H4/I1/I5/H3) подставляет фронт.
   static build(params) {
     const { privateKey, publicKey, clientIPv4, clientIPv6, endpoint } = params;
 
@@ -121,13 +143,13 @@ class WarpConfigBuilder {
 }
 
 const ENDPOINT_MAP = {
-  'standard': { deviceType: 'computer', endpoint: 'engage.cloudflareclient.com:2408', name: 'Cloudflare WARP' },
-  'fr':       { deviceType: 'computer', endpoint: '147.135.212.152:5242', name: 'Roubaix, FR' },
-  'pl':       { deviceType: 'computer', endpoint: '51.38.153.32:5242', name: 'Warsaw, PL' },
-  'de':       { deviceType: 'computer', endpoint: '51.38.107.252:5242', name: 'Frankfurt, DE' },
-  'ro':       { deviceType: 'computer', endpoint: '107.149.201.95:5242', name: 'Bucharest, RO' },
-  'se':       { deviceType: 'computer', endpoint: '46.59.10.17:56931', name: 'Sweden, SE' },
-  'jp':       { deviceType: 'computer', endpoint: '43.230.163.210:12602', name: 'Japan, JP' },
+  'standard': { endpoint: 'engage.cloudflareclient.com:2408', name: 'Cloudflare WARP' },
+  'fr':       { endpoint: '147.135.212.152:5242', name: 'Roubaix, FR' },
+  'pl':       { endpoint: '51.38.153.32:5242', name: 'Warsaw, PL' },
+  'de':       { endpoint: '51.38.107.252:5242', name: 'Frankfurt, DE' },
+  'ro':       { endpoint: '107.149.201.95:5242', name: 'Bucharest, RO' },
+  'se':       { endpoint: '46.59.10.17:56931', name: 'Sweden, SE' },
+  'jp':       { endpoint: '43.230.163.210:12602', name: 'Japan, JP' },
 };
 
 export default async function handler(req, res) {
@@ -176,7 +198,7 @@ export default async function handler(req, res) {
       success: true,
       content: configBase64,
       configName: config.name,
-      type: configKey
+      type: configKey,
     });
   } catch (error) {
     return res.status(500).json({
