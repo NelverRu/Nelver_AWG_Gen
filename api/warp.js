@@ -107,7 +107,7 @@ class CryptoUtils {
 
 class WarpConfigBuilder {
   static DEVICE_PROFILES = {
-    computer: { jc: 4, jmin: 40, jmax: 70 },
+    computer: { jc: 6, jmin: 40, jmax: 70 },
   };
 
   static build(params) {
