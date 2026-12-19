@@ -1,33 +1,25 @@
 import nacl from "tweetnacl";
 import { Buffer } from "buffer";
 
-// Актуальные префиксы API Cloudflare WARP (v2.3.0+)
-// Первый — основной, остальные — fallback при 429/500
-const API_PREFIXES = [
-  'v0a5641',
-  'v0i1909051800',
-  'v0a1909051800',
-  'v0b1909051800',
-  'v0c1909051800',
-  'v0i1604021500',
-  'v0a1604021500',
-];
-
-const BASE_URL = 'https://api.cloudflareclient.com';
-
-// Заголовки, имитирующие официальное Android-приложение
-const ANDROID_HEADERS = {
-  'User-Agent': 'WARP for Android',
-  'CF-Client-Version': 'a-6.35-4471',
-  'Content-Type': 'application/json; charset=UTF-8',
-  'Accept': 'application/json',
-  'Accept-Language': 'en-US',
-};
+const BACKUP_API_PREFIXES = [
+  'v0i1909051800', 
+  'v0a1909051800',  
+  'v0b1909051800',  
+  'v0c1909051800',  
+  'v0i1604021500',  
+  'v0a1604021500',  
+];  
 
 class CloudflareWarpClient {
+  static BASE_URL = 'https://api.cloudflareclient.com';
+  static DEFAULT_HEADERS = {
+    'User-Agent': 'okhttp/3.12.1',
+    'Content-Type': 'application/json',
+  };
+
   constructor() {
-    this.baseUrl = `${BASE_URL}/${API_PREFIXES[0]}`;
-    this.prefix = API_PREFIXES[0];
+    this.currentPrefixIndex = 0;
+    this.baseUrl = `${CloudflareWarpClient.BASE_URL}/${BACKUP_API_PREFIXES[0]}`;
   }
 
   async registerClient(publicKey) {
@@ -40,60 +32,48 @@ class CloudflareWarpClient {
       locale: 'en_US',
     };
 
-    let lastError = null;
-
-    for (const prefix of API_PREFIXES) {
+    for (let i = 0; i < BACKUP_API_PREFIXES.length; i++) {
       try {
-        const url = `${BASE_URL}/${prefix}/reg`;
+        const prefix = BACKUP_API_PREFIXES[i];
+        const url = `${CloudflareWarpClient.BASE_URL}/${prefix}/reg`;
 
         const response = await fetch(url, {
           method: 'POST',
-          headers: ANDROID_HEADERS,
-          body: JSON.stringify(requestBody),
+          headers: CloudflareWarpClient.DEFAULT_HEADERS,
+          body: JSON.stringify(requestBody)
         });
 
-        // 429 / 500 — пробуем следующий префикс
-        if (response.status === 429 || response.status === 500 || response.status === 403) {
-          lastError = `HTTP ${response.status} on prefix ${prefix}`;
-          continue;
-        }
-
-        if (!response.ok) {
-          lastError = `HTTP ${response.status} on prefix ${prefix}`;
+        if (response.status === 429) {
           continue;
         }
 
         const data = await response.json();
 
         if (data.success !== false && data.result?.id && data.result?.token) {
-          this.prefix = prefix;
-          this.baseUrl = `${BASE_URL}/${prefix}`;
+          this.baseUrl = `${CloudflareWarpClient.BASE_URL}/${prefix}`;
           return {
             id: data.result.id,
             token: data.result.token,
           };
         }
-
-        lastError = `Invalid response on prefix ${prefix}`;
       } catch (error) {
-        lastError = error?.message || `Network error on prefix ${prefix}`;
         continue;
       }
     }
 
-    throw new Error(`All API prefixes failed: ${lastError || 'unknown error'}`);
+    throw new Error('All API prefixes failed');
   }
 
   async enableWarp(clientId, token) {
     const headers = {
-      ...ANDROID_HEADERS,
+      ...CloudflareWarpClient.DEFAULT_HEADERS,
       'Authorization': `Bearer ${token}`,
     };
 
     const response = await fetch(`${this.baseUrl}/reg/${clientId}`, {
       method: 'PATCH',
-      headers,
-      body: JSON.stringify({ warp_enabled: true }),
+      headers: headers,
+      body: JSON.stringify({ warp_enabled: true })
     });
 
     if (!response.ok) {
@@ -126,30 +106,61 @@ class CryptoUtils {
 }
 
 class WarpConfigBuilder {
-  // Минимальный конфиг: только ключи, адрес и endpoint.
-  // Все параметры обфускации (Jc/Jmin/Jmax/S1/S2/H1-H4/I1/I5/H3) подставляет фронт.
-  static build(params) {
-    const { privateKey, publicKey, clientIPv4, clientIPv6, endpoint } = params;
+  static DEVICE_PROFILES = {
+    computer: { jc: 4, jmin: 40, jmax: 70 },
+  };
 
-    return [
+  static build(params) {
+    const interfaceSection = this.buildInterfaceSection(params);
+    const peerSection = this.buildPeerSection(params);
+    return `${interfaceSection}\n\n${peerSection}`;
+  }
+
+  static buildInterfaceSection(params) {
+    const { privateKey, clientIPv4, clientIPv6, deviceType } = params;
+    const profile = this.DEVICE_PROFILES[deviceType];
+
+    let lines = [
       '[Interface]',
       `PrivateKey = ${privateKey}`,
       `Address = ${clientIPv4}, ${clientIPv6}`,
+      'DNS = 1.1.1.1, 2606:4700:4700::1111, 1.0.0.1, 2606:4700:4700::1001',
+      'MTU = 1280',
+      `Jc = ${profile.jc}`,
+      `Jmin = ${profile.jmin}`,
+      `Jmax = ${profile.jmax}`,
+      'S1 = 0',
+      'S2 = 0',
+      'H1 = 1',
+      'H2 = 2',
+      'H3 = 3',
+      'H4 = 4',
+    ];
+
+    return lines.join('\n');
+  }
+
+  static buildPeerSection(params) {
+    const { publicKey, endpoint } = params;
+
+    return [
       '[Peer]',
       `PublicKey = ${publicKey}`,
+      'AllowedIPs = 0.0.0.0/0, ::/0',
       `Endpoint = ${endpoint}`,
+      'PersistentKeepalive = 25',
     ].join('\n');
   }
 }
 
 const ENDPOINT_MAP = {
-  'standard': { endpoint: 'engage.cloudflareclient.com:2408', name: 'Cloudflare WARP' },
-  'fr':       { endpoint: '147.135.212.152:5242', name: 'Roubaix, FR' },
-  'pl':       { endpoint: '51.38.153.32:5242', name: 'Warsaw, PL' },
-  'de':       { endpoint: '51.38.107.252:5242', name: 'Frankfurt, DE' },
-  'ro':       { endpoint: '107.149.201.95:5242', name: 'Bucharest, RO' },
-  'se':       { endpoint: '46.59.10.17:56931', name: 'Sweden, SE' },
-  'jp':       { endpoint: '43.230.163.210:12602', name: 'Japan, JP' },
+  'standard': { deviceType: 'computer', endpoint: 'engage.cloudflareclient.com:2408', name: 'Cloudflare WARP' },
+  'fr':       { deviceType: 'computer', endpoint: '147.135.212.152:5242', name: 'Roubaix, FR' },
+  'pl':       { deviceType: 'computer', endpoint: '51.38.153.32:5242', name: 'Warsaw, PL' },
+  'de':       { deviceType: 'computer', endpoint: '51.38.107.252:5242', name: 'Frankfurt, DE' },
+  'ro':       { deviceType: 'computer', endpoint: '107.149.201.95:5242', name: 'Bucharest, RO' },
+  'se':       { deviceType: 'computer', endpoint: '46.59.10.17:56931', name: 'Sweden, SE' },
+  'jp':       { deviceType: 'computer', endpoint: '43.230.163.210:12602', name: 'Japan, JP' },
 };
 
 export default async function handler(req, res) {
@@ -189,6 +200,7 @@ export default async function handler(req, res) {
       publicKey: peer.public_key,
       clientIPv4: interfaceConfig.addresses.v4,
       clientIPv6: interfaceConfig.addresses.v6,
+      deviceType: config.deviceType,
       endpoint: config.endpoint,
     });
 
@@ -198,7 +210,7 @@ export default async function handler(req, res) {
       success: true,
       content: configBase64,
       configName: config.name,
-      type: configKey,
+      type: configKey
     });
   } catch (error) {
     return res.status(500).json({
