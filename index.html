@@ -106,13 +106,11 @@
             transform: translateY(-2px);
         }
 
-        /* Растянутая кнопка Cloudflare в первом ряду */
         .country-row .country-btn.wide-btn {
             min-width: 260px;
             flex: 0 1 auto;
         }
 
-        /* Строка с тремя кнопками — симметричное распределение */
         .country-row.three-cols .country-btn {
             flex: 1 1 0;
             max-width: 220px;
@@ -333,7 +331,6 @@
             background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 6"><rect width="9" height="6" fill="white"/><circle cx="4.5" cy="3" r="1.8" fill="%23bc002d"/></svg>');
         }
 
-        /* Иконка Cloudflare */
         .flag-cf {
             background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path fill="%23F48120" d="M22.5 21.5h6.2c.4 0 .7-.3.7-.7 0-1.5-1.2-2.7-2.7-2.7h-.4c-.2-2.6-2.4-4.6-5-4.6-2.2 0-4.1 1.4-4.8 3.4-.3-.1-.6-.2-.9-.2-1.5 0-2.7 1.2-2.7 2.7 0 .2 0 .3.1.5-.6.3-1 1-1 1.7 0 .1 0 .2 0 .3h11.5z"/><path fill="%23FAAD3F" d="M28.7 21.5h.4c.5 0 .9-.4.9-.9 0-1.1-.9-2-2-2h-.3c-.2-2-1.9-3.5-3.9-3.5-1.7 0-3.2 1.1-3.7 2.6h.3c2.5 0 4.5 2 4.5 4.5v.3c.1-.1.2-.1.3-.1.6 0 1.1.4 1.3 1h1.2z"/></svg>');
             background-color: transparent;
@@ -363,15 +360,13 @@
         <h1>⚡ Генератор конфигураций для AmneziaWG ⚡</h1>
         <img class="logo-image" src="https://warp-generator.github.io/logo.svg" alt="logo" onerror="this.style.display='none'">
         <div class="country-selector">
-            <!-- Ряд 1: Cloudflare (растянутая) -->
             <div class="country-row">
                 <button class="country-btn wide-btn" data-type="standard" data-endpoint="engage.cloudflareclient.com:2408" data-server-name="WARP">
                     <span class="flag flag-cf"></span>
                     Cloudflare WARP
                 </button>
             </div>
-            <!-- Ряд 2: Франция, Польша, Германия -->
-            <div class="country-row three-cols">
+             <div class="country-row three-cols">
                 <button class="country-btn" data-type="fr" data-endpoint="147.135.212.152:5242" data-server-name="FR">
                     <span class="flag flag-fr"></span>
                     Франция
@@ -385,8 +380,7 @@
                     Германия
                 </button>
             </div>
-            <!-- Ряд 3: Румыния, Швеция, Япония -->
-            <div class="country-row three-cols">
+             <div class="country-row three-cols">
                 <button class="country-btn" data-type="ro" data-endpoint="107.149.201.95:5242" data-server-name="RO">
                     <span class="flag flag-ro"></span>
                     Румыния
@@ -517,8 +511,7 @@ Endpoint = {{Endpoint}}</textarea>
                     return this.randInt(1024, 65535);
                 }
                 
-                // H3: случайное значение в диапазоне как у RedWARP
-                randH3() {
+                 randH3() {
                     return this.randInt(2073986817, 2147128180);
                 }
                 
@@ -682,10 +675,8 @@ Endpoint = {{Endpoint}}</textarea>
                 }
             }
 
-            // Инициализируем генератор
             const packetGen = new DynamicPacketGenerator();
 
-            // Функция для получения пакетов
             function getDynamicPackets() {
                 return packetGen.generateAll();
             }
@@ -722,9 +713,14 @@ Endpoint = {{Endpoint}}</textarea>
                 const timeStr = getMoscowTimeString();
                 let countryCode = serverName;
                 if (serverName === 'WARP') {
-                    countryCode = 'RU';
+                    countryCode = 'CF';
                 }
                 return `AWG_${countryCode}_${timeStr}.conf`;
+            }
+
+              function updateTemplateH3() {
+                const h3Default = currentType === 'standard' ? '3' : '{{H3}}';
+                configTemplate.value = configTemplate.value.replace(/^H3 = .*$/m, `H3 = ${h3Default}`);
             }
 
             function fillTemplateWithConfig(configContent, endpoint) {
@@ -747,14 +743,15 @@ Endpoint = {{Endpoint}}</textarea>
                 template = template.replace('{{PublicKey}}', publicKey);
                 template = template.replace('{{Endpoint}}', endpoint);
 
-                // Динамические I1–I5 + H3 для ВСЕХ конфигураций
                 const packets = getDynamicPackets();
                 template = template.replace('{{I1}}', packets.i1);
                 template = template.replace('{{I2}}', packets.i2);
                 template = template.replace('{{I3}}', packets.i3);
                 template = template.replace('{{I4}}', packets.i4);
                 template = template.replace('{{I5}}', packets.i5);
-                template = template.replace('{{H3}}', String(packets.h3));
+
+                const h3Value = currentType === 'standard' ? 3 : packets.h3;
+                template = template.replace('{{H3}}', String(h3Value));
 
                 return template;
             }
@@ -780,6 +777,7 @@ Endpoint = {{Endpoint}}</textarea>
                     currentServerName = this.dataset.serverName;
                     
                     updateTemplateEndpoint(currentEndpoint);
+                    updateTemplateH3();
                 });
             });
 
@@ -840,6 +838,7 @@ Endpoint = {{Endpoint}}</textarea>
                 currentEndpoint = defaultBtn.dataset.endpoint;
                 currentServerName = defaultBtn.dataset.serverName;
                 updateTemplateEndpoint(currentEndpoint);
+                updateTemplateH3();
             }
         </script>
     </body>
