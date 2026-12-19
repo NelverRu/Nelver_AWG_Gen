@@ -1,221 +1,846 @@
-import nacl from "tweetnacl";
-import { Buffer } from "buffer";
-
-const BACKUP_API_PREFIXES = [
-  'v0i1909051800', 
-  'v0a1909051800',  
-  'v0b1909051800',  
-  'v0c1909051800',  
-  'v0i1604021500',  
-  'v0a1604021500',  
-];  
-
-class CloudflareWarpClient {
-  static BASE_URL = 'https://api.cloudflareclient.com';
-  static DEFAULT_HEADERS = {
-    'User-Agent': 'okhttp/3.12.1',
-    'Content-Type': 'application/json',
-  };
-
-  constructor() {
-    this.currentPrefixIndex = 0;
-    this.baseUrl = `${CloudflareWarpClient.BASE_URL}/${BACKUP_API_PREFIXES[0]}`;
-  }
-
-  async registerClient(publicKey) {
-    const requestBody = {
-      install_id: '',
-      tos: new Date().toISOString(),
-      key: publicKey,
-      fcm_token: '',
-      type: 'ios',
-      locale: 'en_US',
-    };
-
-    for (let i = 0; i < BACKUP_API_PREFIXES.length; i++) {
-      try {
-        const prefix = BACKUP_API_PREFIXES[i];
-        const url = `${CloudflareWarpClient.BASE_URL}/${prefix}/reg`;
-        
-        const response = await fetch(url, {
-          method: 'POST',
-          headers: CloudflareWarpClient.DEFAULT_HEADERS,
-          body: JSON.stringify(requestBody)
-        });
-
-        if (response.status === 429) {
-          continue;
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
+    <title>AWG Generator</title>  
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
         }
 
-        const data = await response.json();
-
-        if (data.success !== false && data.result?.id && data.result?.token) {
-          this.baseUrl = `${CloudflareWarpClient.BASE_URL}/${prefix}`;
-          return {
-            id: data.result.id,
-            token: data.result.token,
-          };
+        body {
+            background: linear-gradient(135deg, #0c0c0c, #1a1a2e);
+            color: #6ad500;
+            font-weight: bold;
+            min-height: 100vh;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
         }
-      } catch (error) {
-        continue;
-      }
-    }
 
-    throw new Error('All API prefixes failed');
-  }
+        .container {
+            max-width: 1100px;
+            width: 100%;
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
 
-  async enableWarp(clientId, token) {
-    const headers = {
-      ...CloudflareWarpClient.DEFAULT_HEADERS,
-      'Authorization': `Bearer ${token}`,
-    };
+        h1 {
+           font-size: 2.2rem;
+           text-align: center;
+           margin-bottom: 15px;
+           color: #6ad500;
+           font-weight: bold;
+           line-height: 1.2;
+           }
 
-    const response = await fetch(`${this.baseUrl}/reg/${clientId}`, {
-      method: 'PATCH',
-      headers: headers,
-      body: JSON.stringify({ warp_enabled: true })
-    });
+       .logo-image {
+          display: block;
+          margin: 20px auto;
+          max-width: 280px;
+          height: auto;
+        }
 
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-    }
+        .subtitle {
+            text-align: center;
+            margin-bottom: 30px;
+            color: #FF0000;
+            font-weight: bold;
+            font-size: 1.1rem;
+        }
 
-    const data = await response.json();
+        .country-selector {
+            margin: 25px 0;
+            text-align: center;
+        }
 
-    if (!data.result?.config?.peers?.[0] || !data.result?.config?.interface) {
-      throw new Error('Invalid WARP configuration response structure');
-    }
+        .country-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            justify-content: center;
+            margin-bottom: 12px;
+        }
 
-    return data;
-  }
-}
+        .country-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            background: linear-gradient(145deg, #2a2a2a, #1a1a1a);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-bottom: 2px solid rgba(255, 255, 255, 0.2);
+            color: #6ad500;
+            padding: 12px 24px;
+            border-radius: 40px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: bold;
+            font-size: 1rem;
+            min-width: 140px;
+            box-shadow: 0 8px 15px rgba(0, 0, 0, 0.5), 0 2px 5px rgba(255, 255, 255, 0.1) inset;
+        }
 
-class CryptoUtils {
-  static generateKeyPair() {
-    const keyPair = nacl.box.keyPair();
+        .country-btn:hover {
+            background: linear-gradient(145deg, #353535, #252525);
+            border-bottom: 2px solid rgba(106, 213, 0, 0.5);
+            transform: translateY(-3px);
+            box-shadow: 0 12px 25px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(106, 213, 0, 0.3) inset;
+        }
 
-    return {
-      privateKey: Buffer.from(keyPair.secretKey).toString('base64'),
-      publicKey: Buffer.from(keyPair.publicKey).toString('base64'),
-    };
-  }
+        .country-btn.active {
+            background: linear-gradient(145deg, #2a3a1a, #1a2a0a);
+            border: 1px solid rgba(106, 213, 0, 0.5);
+            border-bottom: 3px solid #6ad500;
+            color: #e0e0e0;
+            box-shadow: 0 8px 20px rgba(106, 213, 0, 0.3), 0 2px 5px rgba(255, 255, 255, 0.2) inset;
+            transform: translateY(-2px);
+        }
 
-  static stringToBase64(str) {
-    return Buffer.from(str).toString('base64');
-  }
-}
+        /* Растянутая кнопка Cloudflare в первом ряду */
+        .country-row .country-btn.wide-btn {
+            min-width: 260px;
+            flex: 0 1 auto;
+        }
 
-class WarpConfigBuilder {
-  static DEVICE_PROFILES = {
-    computer: { jc: 4, jmin: 40, jmax: 70 },
-  };
+        /* Строка с тремя кнопками — симметричное распределение */
+        .country-row.three-cols .country-btn {
+            flex: 1 1 0;
+            max-width: 220px;
+        }
 
-  static build(params) {
-    const interfaceSection = this.buildInterfaceSection(params);
-    const peerSection = this.buildPeerSection(params);
-    return `${interfaceSection}\n\n${peerSection}`;
-  }
+        .template-section {
+            margin: 25px 0;
+        }
 
-  static buildInterfaceSection(params) {
-    const { privateKey, clientIPv4, clientIPv6, deviceType } = params;
-    const profile = this.DEVICE_PROFILES[deviceType];
+        .file-label {
+            display: block;
+            margin-bottom: 10px;
+            color: #0070f3;
+            font-weight: bold;
+            font-size: 1.1rem;
+        }
 
-    let lines = [
-      '[Interface]',
-      `PrivateKey = ${privateKey}`,
-      `Address = ${clientIPv4}, ${clientIPv6}`,
-      'DNS = 1.1.1.1, 2606:4700:4700::1111, 1.0.0.1, 2606:4700:4700::1001',
-      'MTU = 1280',
-      `Jc = ${profile.jc}`,
-      `Jmin = ${profile.jmin}`,
-      `Jmax = ${profile.jmax}`,
-      'S1 = 0',
-      'S2 = 0',
-      'H1 = 1',
-      'H2 = 2',
-      'H3 = 3',
-      'H4 = 4',
-    ];
+        textarea {
+            width: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 8px;
+            font-weight: bold;
+            color: #e0e0e0;
+            padding: 15px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.9rem;
+            resize: vertical;
+            margin-bottom: 15px;
+        }
 
-    return lines.join('\n');
-  }
+        #configTemplate {
+            height: 420px;
+        }
 
-  static buildPeerSection(params) {
-    const { publicKey, endpoint } = params;
+        textarea:focus {
+            outline: none;
+            border-color: #667eea;
+        }
 
-    return [
-      '[Peer]',
-      `PublicKey = ${publicKey}`,
-      'AllowedIPs = 0.0.0.0/0, ::/0',
-      `Endpoint = ${endpoint}`,
-      'PersistentKeepalive = 25',
-    ].join('\n');
-  }
-}
+        .action-wrapper {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 20px;
+            margin: 20px 0;
+            flex-wrap: wrap;
+        }
 
-const ENDPOINT_MAP = {
-  'standard': { deviceType: 'computer', endpoint: 'engage.cloudflareclient.com:2408', name: 'Cloudflare WARP' },
-  'fr':       { deviceType: 'computer', endpoint: '147.135.212.152:5242', name: 'Roubaix, FR' },
-  'pl':       { deviceType: 'computer', endpoint: '51.38.153.32:5242', name: 'Warsaw, PL' },
-  'de':       { deviceType: 'computer', endpoint: '51.38.107.252:5242', name: 'Frankfurt, DE' },
-  'ro':       { deviceType: 'computer', endpoint: '107.149.201.95:5242', name: 'Bucharest, RO' },
-  'se':       { deviceType: 'computer', endpoint: '46.59.10.17:56931', name: 'Sweden, SE' },
-  'jp':       { deviceType: 'computer', endpoint: '43.230.163.210:12602', name: 'Japan, JP' },
-};
+        .action-buttons {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            align-items: center;
+            flex: 2;
+        }
 
-export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, GET, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+        .action-btn, .download-link {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            background: linear-gradient(145deg, #2a2a2a, #1a1a1a);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-bottom: 2px solid rgba(255, 255, 255, 0.2);
+            color: #6ad500;
+            padding: 14px 28px;
+            border-radius: 40px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: bold;
+            font-size: 1.1rem;
+            min-width: 200px;
+            box-shadow: 0 8px 15px rgba(0, 0, 0, 0.5), 0 2px 5px rgba(255, 255, 255, 0.1) inset;
+            text-decoration: none;
+        }
 
-  if (req.method === 'OPTIONS') {
-    return res.status(200).end();
-  }
+        .action-btn:hover, .download-link:hover {
+            background: linear-gradient(145deg, #353535, #252525);
+            border-bottom: 2px solid rgba(106, 213, 0, 0.5);
+            transform: translateY(-3px);
+            box-shadow: 0 12px 20px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(106, 213, 0, 0.3) inset;
+        }
 
-  try {
-    let configKey = 'standard';
+        .action-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
 
-    if (req.method === 'GET') {
-      configKey = req.query?.type || 'standard';
-    } else if (req.method === 'POST') {
-      configKey = req.body?.type || 'standard';
-    }
+        .result-section {
+            margin-top: 20px;
+        }
 
-    const config = ENDPOINT_MAP[configKey];
-    if (!config) {
-      throw new Error(`Invalid config type: ${configKey}`);
-    }
+        #resultConfig {
+            height: 600px;
+            background: rgba(0,0,0,0.3);
+        }
 
-    const keyPair = CryptoUtils.generateKeyPair();
+        .footer {
+            margin-top: 30px;
+            text-align: center;
+            font-size: 0.9rem;
+            color: #6ad500;
+        }
 
-    const cloudflareClient = new CloudflareWarpClient();
-    const { id: clientId, token } = await cloudflareClient.registerClient(keyPair.publicKey);
-    const warpConfig = await cloudflareClient.enableWarp(clientId, token);
+        .loading-spinner {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 2px solid #6ad500;
+            border-top-color: transparent;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin-right: 8px;
+        }
 
-    const peer = warpConfig.result.config.peers[0];
-    const interfaceConfig = warpConfig.result.config.interface;
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
 
-    const finalConfig = WarpConfigBuilder.build({
-      privateKey: keyPair.privateKey,
-      publicKey: peer.public_key,
-      clientIPv4: interfaceConfig.addresses.v4,
-      clientIPv6: interfaceConfig.addresses.v6,
-      deviceType: config.deviceType,
-      endpoint: config.endpoint,
-    });
+        .error-toast {
+            position: fixed;
+            bottom: 30px;
+            left: 20px;
+            right: 20px;
+            background: rgba(255, 50, 50, 0.95);
+            backdrop-filter: blur(10px);
+            border: 1px solid #ff4444;
+            border-radius: 16px;
+            padding: 14px 20px;
+            color: white;
+            text-align: center;
+            z-index: 9999;
+            font-size: 14px;
+            animation: fadeInUp 0.3s ease;
+            max-width: 500px;
+            margin: 0 auto;
+        }
 
-    const configBase64 = CryptoUtils.stringToBase64(finalConfig);
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
 
-    return res.status(200).json({
-      success: true,
-      content: configBase64,
-      configName: config.name,
-      type: configKey
-    });
-  } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: error.message || 'Ошибка при генерации конфигурации',
-    });
-  }
-}
+        @media (max-width: 900px) {
+            .country-btn { min-width: 130px; padding: 10px 20px; font-size: 0.95rem; }
+            .action-btn, .download-link { min-width: 180px; padding: 12px 24px; font-size: 1rem; }
+        }
+
+        @media (max-width: 768px) {
+            body { padding: 10px; }
+            .container { padding: 20px; }
+            h1 { font-size: 1.8rem; }
+            .country-btn { min-width: 120px; padding: 8px 16px; font-size: 0.9rem; }
+            #configTemplate { height: 350px; }
+            #resultConfig { height: 400px; }
+            .action-wrapper { flex-direction: column; align-items: stretch; }
+            .action-buttons { justify-content: center; }
+            .action-btn, .download-link { min-width: 160px; padding: 10px 20px; font-size: 0.95rem; }
+        }
+
+        @media (max-width: 600px) {
+            .country-btn { min-width: calc(50% - 8px); flex: 1 1 auto; }
+            .action-buttons { flex-direction: column; align-items: center; }
+            .action-btn, .download-link { min-width: 100%; width: 100%; padding: 14px; }
+            .country-row .country-btn.wide-btn { min-width: 100%; }
+            .country-row.three-cols .country-btn { max-width: none; }
+        }
+
+        @media (max-width: 480px) {
+            h1 { font-size: 1.5rem; }
+            .container { padding: 15px; }
+            .country-btn { min-width: 100%; padding: 14px; }
+            #configTemplate { height: 300px; }
+            #resultConfig { height: 350px; }
+        }
+        .flag {
+            display: inline-block;
+            width: 24px;
+            height: 16px;
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+            border-radius: 2px;
+            box-shadow: 0 0 2px rgba(0,0,0,0.3);
+            vertical-align: middle;
+            margin-right: 8px;
+        }
+
+        .flag-fr {
+            background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 6"><rect width="3" height="6" fill="%2300559b"/><rect x="3" width="3" height="6" fill="white"/><rect x="6" width="3" height="6" fill="%23ed2939"/></svg>');
+        }
+
+        .flag-pl {
+            background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 6"><rect width="9" height="3" fill="white"/><rect y="3" width="9" height="3" fill="%23dc143c"/></svg>');
+        }
+
+        .flag-de {
+            background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 6"><rect width="9" height="2" fill="black"/><rect y="2" width="9" height="2" fill="%23dd0000"/><rect y="4" width="9" height="2" fill="%23ffce00"/></svg>');
+        }
+
+        .flag-ro {
+            background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 6"><rect width="3" height="6" fill="%23002b7f"/><rect x="3" width="3" height="6" fill="%23fcd116"/><rect x="6" width="3" height="6" fill="%23ce1126"/></svg>');
+        }
+
+        .flag-se {
+            background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 6"><rect width="9" height="6" fill="%230066aa"/><rect x="3" y="0" width="1.5" height="6" fill="%23fecc00"/><rect x="0" y="2.25" width="9" height="1.5" fill="%23fecc00"/></svg>');
+        }
+
+        .flag-jp {
+            background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 6"><rect width="9" height="6" fill="white"/><circle cx="4.5" cy="3" r="1.8" fill="%23bc002d"/></svg>');
+        }
+
+        /* Иконка Cloudflare */
+        .flag-cf {
+            background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path fill="%23F48120" d="M22.5 21.5h6.2c.4 0 .7-.3.7-.7 0-1.5-1.2-2.7-2.7-2.7h-.4c-.2-2.6-2.4-4.6-5-4.6-2.2 0-4.1 1.4-4.8 3.4-.3-.1-.6-.2-.9-.2-1.5 0-2.7 1.2-2.7 2.7 0 .2 0 .3.1.5-.6.3-1 1-1 1.7 0 .1 0 .2 0 .3h11.5z"/><path fill="%23FAAD3F" d="M28.7 21.5h.4c.5 0 .9-.4.9-.9 0-1.1-.9-2-2-2h-.3c-.2-2-1.9-3.5-3.9-3.5-1.7 0-3.2 1.1-3.7 2.6h.3c2.5 0 4.5 2 4.5 4.5v.3c.1-.1.2-.1.3-.1.6 0 1.1.4 1.3 1h1.2z"/></svg>');
+            background-color: transparent;
+            box-shadow: none;
+            border-radius: 0;
+        }
+
+        @media (max-width: 768px) {
+            .flag {
+                width: 20px;
+                height: 14px;
+                margin-right: 6px;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .flag {
+                width: 18px;
+                height: 12px;
+                margin-right: 5px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>⚡ Генератор конфигураций для AmneziaWG ⚡</h1>
+        <img class="logo-image" src="https://warp-generator.github.io/logo.svg" alt="logo" onerror="this.style.display='none'">
+        <div class="country-selector">
+            <!-- Ряд 1: Cloudflare (растянутая) -->
+            <div class="country-row">
+                <button class="country-btn wide-btn" data-type="standard" data-endpoint="engage.cloudflareclient.com:2408" data-server-name="WARP">
+                    <span class="flag flag-cf"></span>
+                    Cloudflare WARP
+                </button>
+            </div>
+            <!-- Ряд 2: Франция, Польша, Германия -->
+            <div class="country-row three-cols">
+                <button class="country-btn" data-type="fr" data-endpoint="147.135.212.152:5242" data-server-name="FR">
+                    <span class="flag flag-fr"></span>
+                    Франция
+                </button>
+                <button class="country-btn" data-type="pl" data-endpoint="51.38.153.32:5242" data-server-name="PL">
+                    <span class="flag flag-pl"></span>
+                    Польша
+                </button>
+                <button class="country-btn" data-type="de" data-endpoint="51.38.107.252:5242" data-server-name="DE">
+                    <span class="flag flag-de"></span>
+                    Германия
+                </button>
+            </div>
+            <!-- Ряд 3: Румыния, Швеция, Япония -->
+            <div class="country-row three-cols">
+                <button class="country-btn" data-type="ro" data-endpoint="107.149.201.95:5242" data-server-name="RO">
+                    <span class="flag flag-ro"></span>
+                    Румыния
+                </button>
+                <button class="country-btn" data-type="se" data-endpoint="46.59.10.17:56931" data-server-name="SE">
+                    <span class="flag flag-se"></span>
+                    Швеция
+                </button>
+                <button class="country-btn" data-type="jp" data-endpoint="43.230.163.210:12602" data-server-name="JP">
+                    <span class="flag flag-jp"></span>
+                    Япония
+                </button>
+            </div>
+        </div>
+
+        <div class="template-section">
+            <label class="file-label">📝 Шаблон конфигурации (можно редактировать):</label>
+            <textarea id="configTemplate">
+[Interface]
+PrivateKey = {{PrivateKey}}
+Address = {{Address}}
+DNS = 1.1.1.1, 1.0.0.1, 2606:4700:4700::1111, 2606:4700:4700::1001	
+MTU = 1280
+S1 = 0
+S2 = 0
+Jc = 4
+Jmin = 40
+Jmax = 70
+H1 = 1
+H2 = 2
+H3 = {{H3}}
+H4 = 4
+I1 = {{I1}}
+I2 = {{I2}}
+I3 = {{I3}}
+I4 = {{I4}}
+I5 = {{I5}}
+[Peer]
+PublicKey = {{PublicKey}}
+AllowedIPs = 0.0.0.0/0, ::/0
+PersistentKeepalive = 25				
+Endpoint = {{Endpoint}}</textarea>
+        </div>
+        <div style="position: relative; display: flex; justify-content: center; margin: 20px 0;">
+            <div class="action-buttons" style="justify-content: center;">
+                <button class="action-btn" id="generateBtn">🎲 Сгенерировать</button>
+                <a href="#" id="downloadLink" class="download-link" style="display: none;">⬇️ Скачать</a>
+            </div>
+        </div>
+        <div class="result-section">
+            <label class="file-label">✅ Сгенерированная конфигурация (предпросмотр):</label>
+            <textarea id="resultConfig" readonly style="height:600px; background: rgba(0,0,0,0.3);"></textarea>
+        </div>
+
+        <script>
+            // ========== ДИНАМИЧЕСКАЯ ГЕНЕРАЦИЯ ПАКЕТОВ I1-I5 + H3 ==========
+            class DynamicPacketGenerator {
+                constructor() {
+                    this.domains = [
+                        "yandex.ru", "ya.ru", "vk.com", "mail.ru", "ok.ru", 
+                        "dzen.ru", "rambler.ru", "avito.ru", "wildberries.ru", 
+                        "ozon.ru", "gosuslugi.ru", "sberbank.ru", "sber.ru",
+                        "tbank.ru", "russian.rt.com", "ria.ru", "tass.ru", 
+                        "lenta.ru", "rbc.ru", "kremlin.ru", "government.ru",
+                        "cbr.ru", "nalog.gov.ru", "edu.gov.ru", "mchs.gov.ru",
+                        "minzdrav.gov.ru", "mil.ru", "rosatom.ru", "aeroflot.ru",
+                        "russianrailways.ru", "mos.ru", "spb.ru",
+                        "google.com", "youtube.com", "cloudflare.com", "apple.com", 
+                        "microsoft.com", "facebook.com", "instagram.com", "whatsapp.com",
+                        "wikipedia.org", "amazon.com", "bing.com", "reddit.com", 
+                        "chatgpt.com", "netflix.com", "tiktok.com", "akamai.com", 
+                        "fastly.com", "github.com", "stackoverflow.com", "zoom.us",
+                        "discord.com", "telegram.org", "spotify.com", "twitch.tv"
+                    ];
+
+                    this.paths = [
+                        "/", "/mail", "/search", "/index.html", "/api/v1/status", 
+                        "/favicon.ico", "/images", "/drive", "/photos", "/video",
+                        "/news", "/login", "/account", "/settings", "/auth",
+                        "/static/style.css", "/js/main.js", "/robots.txt", "/sitemap.xml"
+                    ];
+
+                    this.userAgents = [
+                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36",
+                        "Mozilla/5.0 (Windows NT 11.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36",
+                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:109.0) Gecko/20100101 Firefox/119.0",
+                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:120.0) Gecko/20100101 Firefox/120.0",
+                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 Edg/120.0.0.0",
+                        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+                        "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36",
+                        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:120.0) Gecko/20100101 Firefox/120.0",
+                        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.1 Safari/605.1.15",
+                        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+                        "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:120.0) Gecko/20100101 Firefox/120.0",
+                        "Mozilla/5.0 (Linux; Android 13; SM-S911B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.6099.210 Mobile Safari/537.36",
+                        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.6167.71 Mobile Safari/537.36",
+                        "Mozilla/5.0 (Android 13; Mobile; rv:120.0) Gecko/120.0 Firefox/120.0",
+                        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.1 Mobile/15E148 Safari/604.1",
+                        "Mozilla/5.0 (iPad; CPU OS 17_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.1 Mobile/15E148 Safari/604.1",
+                        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/120.0.6099.119 Mobile/15E148 Safari/604.1"
+                    ];
+                }
+
+                randInt(min, max) {
+                    return Math.floor(Math.random() * (max - min + 1)) + min;
+                }
+
+                randBytes(n) {
+                    const bytes = new Uint8Array(n);
+                    crypto.getRandomValues(bytes);
+                    return bytes;
+                }
+
+                toHex(bytes) {
+                    return Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+                }
+
+                randHex(n) {
+                    return this.toHex(this.randBytes(n));
+                }
+
+                randIp() {
+                    return `${this.randInt(10, 240)}.${this.randInt(1, 255)}.${this.randInt(1, 255)}.${this.randInt(1, 255)}`;
+                }
+
+                randPort() {
+                    return this.randInt(1024, 65535);
+                }
+
+                // H3: случайное значение в диапазоне как у RedWARP
+                randH3() {
+                    return this.randInt(2073986817, 2147128180);
+                }
+                
+                // I1: SIP REGISTER
+                makeSipRegister() {
+                    const ip = this.randIp();
+                    const srcPort = this.randPort();
+                    const branch = this.randHex(26);
+                    const callId = this.randHex(16);
+                    const fromTag = this.randHex(8);
+                    const domain = this.domains[Math.floor(Math.random() * this.domains.length)];
+                    const expires = this.randInt(3600, 7200);
+                    const cseq = this.randInt(1, 10);
+
+                    const sipUAs = ["Bria 5.0.0", "Zoiper 5.0.0", "MicroSIP/3.0.0", "Linphone/5.0.0"];
+                    const ua = sipUAs[Math.floor(Math.random() * sipUAs.length)];
+
+                    const body = `REGISTER sip:${domain} SIP/2.0\r\n` +
+                                `Via: SIP/2.0/UDP ${ip}:${srcPort};branch=z9hG4bK${branch}\r\n` +
+                                `Max-Forwards: 70\r\n` +
+                                `To: <sip:user@${domain}>\r\n` +
+                                `From: <sip:user@${domain}>;tag=${fromTag}\r\n` +
+                                `Call-ID: ${callId}\r\n` +
+                                `CSeq: ${cseq} REGISTER\r\n` +
+                                `Contact: <sip:user@${ip}:${srcPort}>\r\n` +
+                                `User-Agent: ${ua}\r\n` +
+                                `Expires: ${expires}\r\n` +
+                                `Content-Length: 0\r\n\r\n`;
+
+                    const bytes = new TextEncoder().encode(body);
+                    return `<b 0x${this.toHex(bytes)}>`;
+                }
+
+                // I2: TLS ClientHello
+                makeTlsClientHello() {
+                    const sni = this.domains[Math.floor(Math.random() * this.domains.length)];
+                    const sniBytes = new TextEncoder().encode(sni);
+                    const clientRandom = this.randBytes(32);
+
+                    const sniExt = [
+                        0x00, 0x00,
+                        (sniBytes.length + 5) >> 8, (sniBytes.length + 5) & 0xFF,
+                        (sniBytes.length + 3) >> 8, (sniBytes.length + 3) & 0xFF,
+                        0x00,
+                        sniBytes.length >> 8, sniBytes.length & 0xFF,
+                        ...sniBytes
+                    ];
+
+                    const sgExt = [0x00, 0x0A, 0x00, 0x0A, 0x00, 0x08, 0x7B, 0x88, 0x65, 0x2C, 0xE4, 0x6B, 0x47, 0xAB];
+                    const epExt = [0x00, 0x0B, 0x00, 0x04, 0x03, 0x00, 0x01, 0x02];
+
+                    const extensions = [...sniExt, ...sgExt, ...epExt];
+                    const extLen = extensions.length;
+
+                    const helloBody = [
+                        ...clientRandom,
+                        0x00,
+                        0x00, 0x04,
+                        0xC0, 0x2B,
+                        0xC0, 0x2C,
+                        0x01, 0x00,
+                        extLen >> 8, extLen & 0xFF,
+                        ...extensions
+                    ];
+
+                    const helloLen = helloBody.length;
+
+                    const handshake = [
+                        0x01,
+                        0x00, 0x00, helloLen & 0xFF,
+                        0x03, 0x03,
+                        ...helloBody
+                    ];
+
+                    const hsLen = handshake.length;
+
+                    const record = [
+                        0x16, 0x03, 0x03,
+                        hsLen >> 8, hsLen & 0xFF,
+                        ...handshake
+                    ];
+
+                    return `<b 0x${this.toHex(new Uint8Array(record))}>`;
+                }
+
+                // I3: TLS ServerHello
+                makeTlsServerHello() {
+                    const serverRandom = this.randBytes(32);
+                    const ciphers = [0xC02F, 0xC030, 0xCCA8, 0x009C, 0x009D, 0xC013, 0xC014];
+                    const cipher = ciphers[Math.floor(Math.random() * ciphers.length)];
+
+                    const helloBody = [
+                        0x03, 0x03,
+                        ...serverRandom,
+                        0x00,
+                        cipher >> 8, cipher & 0xFF,
+                        0x00,
+                        0x00, 0x00
+                    ];
+
+                    const handshake = [
+                        0x02,
+                        0x00, 0x00, helloBody.length,
+                        0x03, 0x03,
+                        ...serverRandom.slice(0, 28),
+                        0x00,
+                        cipher >> 8, cipher & 0xFF,
+                        0x00
+                    ];
+
+                    const record = [
+                        0x16, 0x03, 0x03,
+                        handshake.length >> 8, handshake.length & 0xFF,
+                        ...handshake
+                    ];
+
+                    return `<b 0x${this.toHex(new Uint8Array(record))}>`;
+                }
+
+                // I4: TLS AppData
+                makeTlsAppData() {
+                    const dhPart = this.randBytes(128);
+                    const finishedData = this.randBytes(52);
+
+                    const keyExchangeBody = [0x10, 0x00, 0x00, 0x80, ...dhPart];
+                    const keyExchangeRecord = [0x16, 0x03, 0x03, 0x00, keyExchangeBody.length, ...keyExchangeBody];
+                    const ccsRecord = [0x14, 0x03, 0x03, 0x00, 0x01, 0x01];
+                    const finishedRecord = [0x16, 0x03, 0x03, 0x00, finishedData.length, ...finishedData];
+
+                    const full = [...keyExchangeRecord, ...ccsRecord, ...finishedRecord];
+                    return `<b 0x${this.toHex(new Uint8Array(full))}>`;
+                }
+
+                // I5: HTTP GET
+                makeHttpGet() {
+                    const host = this.domains[Math.floor(Math.random() * this.domains.length)];
+                    const path = this.paths[Math.floor(Math.random() * this.paths.length)];
+                    const ua = this.userAgents[Math.floor(Math.random() * this.userAgents.length)];
+
+                    const body = `GET ${path} HTTP/1.1\r\n` +
+                                `Host: ${host}\r\n` +
+                                `User-Agent: ${ua}\r\n` +
+                                `Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8\r\n` +
+                                `Accept-Language: en-US,en;q=0.5\r\n` +
+                                `Accept-Encoding: gzip, deflate, br\r\n` +
+                                `Connection: keep-alive\r\n\r\n`;
+
+                    const bytes = new TextEncoder().encode(body);
+                    return `<b 0x${this.toHex(bytes)}>`;
+                }
+
+                generateAll() {
+                    return {
+                        i1: this.makeSipRegister(),
+                        i2: this.makeTlsClientHello(),
+                        i3: this.makeTlsServerHello(),
+                        i4: this.makeTlsAppData(),
+                        i5: this.makeHttpGet(),
+                        h3: this.randH3()
+                    };
+                }
+            }
+
+            // Инициализируем генератор
+            const packetGen = new DynamicPacketGenerator();
+
+            // Функция для получения пакетов
+            function getDynamicPackets() {
+                return packetGen.generateAll();
+            }
+
+            // ========== ОСНОВНАЯ ЛОГИКА ПРИЛОЖЕНИЯ ==========
+
+            let currentEndpoint = 'engage.cloudflareclient.com:2408';
+            let currentType = 'standard';
+            let currentServerName = 'WARP';
+
+            const generateBtn = document.getElementById('generateBtn');
+            const downloadLink = document.getElementById('downloadLink');
+            const configTemplate = document.getElementById('configTemplate');
+            const resultConfig = document.getElementById('resultConfig');
+            const countryButtons = document.querySelectorAll('.country-btn');
+
+            function showError(message) {
+                const toast = document.createElement('div');
+                toast.className = 'error-toast';
+                toast.textContent = `❌ ${message}`;
+                document.body.appendChild(toast);
+                setTimeout(() => toast.remove(), 4000);
+            }
+
+            function getMoscowTimeString() {
+                const now = new Date();
+                const moscowTime = new Date(now.getTime() + (3 * 60 * 60 * 1000));
+                const hours = String(moscowTime.getUTCHours()).padStart(2, '0');
+                const minutes = String(moscowTime.getUTCMinutes()).padStart(2, '0');
+                return `${hours}_${minutes}`;
+            }
+
+            function getFileName(serverName) {
+                const timeStr = getMoscowTimeString();
+                let countryCode = serverName;
+                if (serverName === 'WARP') {
+                    countryCode = 'RU';
+                }
+                return `AWG_${countryCode}_${timeStr}.conf`;
+            }
+
+            function fillTemplateWithConfig(configContent, endpoint) {
+                let privateKey = '', publicKey = '', address = '';
+                const lines = configContent.split('\n');
+
+                for (const line of lines) {
+                    if (line.startsWith('PrivateKey = ')) {
+                        privateKey = line.substring('PrivateKey = '.length).trim();
+                    } else if (line.startsWith('PublicKey = ')) {
+                        publicKey = line.substring('PublicKey = '.length).trim();
+                    } else if (line.startsWith('Address = ')) {
+                        address = line.substring('Address = '.length).trim();
+                    }
+                }
+
+                let template = configTemplate.value;
+                template = template.replace('{{PrivateKey}}', privateKey);
+                template = template.replace('{{Address}}', address);
+                template = template.replace('{{PublicKey}}', publicKey);
+                template = template.replace('{{Endpoint}}', endpoint);
+
+                // Динамические I1–I5 + H3 для ВСЕХ конфигураций
+                const packets = getDynamicPackets();
+                template = template.replace('{{I1}}', packets.i1);
+                template = template.replace('{{I2}}', packets.i2);
+                template = template.replace('{{I3}}', packets.i3);
+                template = template.replace('{{I4}}', packets.i4);
+                template = template.replace('{{I5}}', packets.i5);
+                template = template.replace('{{H3}}', String(packets.h3));
+
+                return template;
+            }
+
+            function updateTemplateEndpoint(endpoint) {
+                const lines = configTemplate.value.split('\n');
+                for (let i = 0; i < lines.length; i++) {
+                    if (lines[i].startsWith('Endpoint =')) {
+                        lines[i] = `Endpoint = ${endpoint}`;
+                        break;
+                    }
+                }
+                configTemplate.value = lines.join('\n');
+            }
+
+            countryButtons.forEach(btn => {
+                btn.addEventListener('click', function() {
+                    countryButtons.forEach(b => b.classList.remove('active'));
+                    this.classList.add('active');
+
+                    currentType = this.dataset.type;
+                    currentEndpoint = this.dataset.endpoint;
+                    currentServerName = this.dataset.serverName;
+
+                    updateTemplateEndpoint(currentEndpoint);
+                });
+            });
+
+            async function generateConfig() {
+                generateBtn.disabled = true;
+                const originalText = generateBtn.innerHTML;
+                generateBtn.innerHTML = '<span class="loading-spinner"></span> Генерация...';
+
+                try {
+                    const response = await fetch('/api/warp', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ type: currentType })
+                    });
+
+                    if (!response.ok) {
+                        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                    }
+
+                    const data = await response.json();
+
+                    if (data.success && data.content) {
+                        const configContent = atob(data.content);
+                        const finalConfig = fillTemplateWithConfig(configContent, currentEndpoint);
+
+                        resultConfig.value = finalConfig;
+
+                        const blob = new Blob([finalConfig], { type: 'application/octet-stream' });
+                        const url = URL.createObjectURL(blob);
+                        downloadLink.href = url;
+                        downloadLink.download = getFileName(currentServerName);
+                        downloadLink.style.display = 'inline-flex';
+
+                        setTimeout(() => {
+                            generateBtn.innerHTML = originalText;
+                        }, 200);
+                    } else {
+                        throw new Error(data.message || 'Ошибка генерации конфигурации');
+                    }
+                } catch (error) {
+                    console.error('Generation error:', error);
+                    showError(error.message || 'Ошибка при генерации. Проверьте соединение с сервером.');
+                    generateBtn.innerHTML = '❌ Ошибка';
+                    setTimeout(() => {
+                        generateBtn.innerHTML = originalText;
+                    }, 2500);
+                } finally {
+                    generateBtn.disabled = false;
+                }
+            }
+
+            generateBtn.addEventListener('click', generateConfig);
+
+            const defaultBtn = document.querySelector('.country-btn[data-type="standard"]');
+            if (defaultBtn) {
+                defaultBtn.classList.add('active');
+                currentType = defaultBtn.dataset.type;
+                currentEndpoint = defaultBtn.dataset.endpoint;
+                currentServerName = defaultBtn.dataset.serverName;
+                updateTemplateEndpoint(currentEndpoint);
+            }
+        </script>
+    </body>
+    </html>
